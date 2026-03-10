@@ -1,62 +1,107 @@
 # AI Operator Bot
 
-Minimal Telegram AI Operator + Watcher bot.
+A Telegram-controlled local development agent.
 
-## Features
+You talk to it in Telegram. It operates on one local project directory.
 
-- Telegram command bot
-- Local todo list persistence
-- URL watch list with polling + change detection
-- Optional OpenClaw-backed `/idea`, `/summarize`, and `/code`
-- Controlled local command runner in one project directory
-- Git helpers for `init`, `status`, `commit`, and `push`
+## What It Does
+
+- runs shell commands in one project directory
+- queues development tasks
+- reports status and logs back to Telegram
+- tracks simple todos
+- watches URLs for changes
+- helps with local git flow
+- uses OpenClaw for planning and summaries
+
+## Current Scope
+
+This project is intentionally narrow:
+
+- one bot owner
+- one local project directory
+- one task runner at a time
+- no frontend
+- no multi-user access
+
+It is meant to be a private operator bot, not a public product.
 
 ## Setup
 
 1. Copy `.env.example` to `.env`
-2. Fill:
+2. Fill the required values:
    - `TELEGRAM_BOT_TOKEN`
    - `BOT_OWNER_ID`
-   - `OPENCLAW_TOKEN` from `~/.openclaw/openclaw.json`
-   - `PROJECT_DIR` for the single repo this bot is allowed to operate on
-3. Install dependencies
-4. Run the bot
+   - `OPENCLAW_TOKEN`
+   - `PROJECT_DIR`
+3. Install dependencies:
 
-## Commands
+```bash
+npm install
+```
 
-- `/help`
+4. Start the bot:
+
+```bash
+npm run dev
+```
+
+## Core Commands
+
 - `/status`
+  Shows project path, runner state, queue size, auto-commit state, latest run, and git summary.
+
 - `/plan <task>`
-- `/exec <shell command>`
+  Asks OpenClaw for an implementation plan before you execute anything.
+
+- `/exec <command>`
+  Runs one shell command in `PROJECT_DIR`.
+
 - `/task add <label> :: <command>`
+  Adds a task to the queue.
+
 - `/task list`
+  Shows queued tasks.
+
 - `/task run`
+  Runs the next queued task.
+
 - `/settings autocommit on|off`
+  Enables or disables automatic commit after a successful queued run.
+
 - `/logs [run-id]`
+  Shows logs from the latest run or a selected run.
+
 - `/git status`
 - `/git init`
 - `/git commit <message>`
 - `/git push [remote] [branch]`
+
 - `/todo add <text>`
 - `/todo list`
 - `/todo done <id>`
+
 - `/watch add <url> <label>`
 - `/watch list`
 - `/watch check`
+
 - `/idea`
 - `/summarize <text or URL>`
-- `/code <task>`
+
+## Example Workflow
+
+```text
+/plan 给这个项目加一个任务审批命令
+/task add check :: npm run check
+/task add build :: npm run build
+/task run
+/status
+/git commit feat: add queued task execution
+```
 
 ## Notes
 
-- This bot is intentionally scoped to one local project directory.
-- Queued tasks are simple shell commands plus an optional auto-commit step.
-- `gh auth login` is still required before GitHub push flows work against private or write-protected remotes.
-- `/exec` runs inside `PROJECT_DIR`; keep this bot private.
-
-## Dev
-
-```bash
-npm install
-npm run dev
-```
+- `/exec` and queued tasks run only inside `PROJECT_DIR`.
+- Auto-commit only affects queued tasks.
+- Remote pushes still require a valid git remote and GitHub auth.
+- Keep the bot private. It can run real shell commands.
