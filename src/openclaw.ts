@@ -4,7 +4,7 @@ type AgentReply = {
   output_text?: string;
 };
 
-export async function askOpenClaw(input: {
+async function callOpenClaw(input: {
   gatewayUrl: string;
   token: string | null;
   prompt: string;
@@ -40,4 +40,21 @@ export async function askOpenClaw(input: {
     throw new Error("OpenClaw returned no text");
   }
   return text;
+}
+
+export async function askOpenClaw(input: {
+  gatewayUrl: string;
+  token: string | null;
+  prompt: string;
+}): Promise<string> {
+  return callOpenClaw(input);
+}
+
+export async function askOpenClawJson<T>(input: {
+  gatewayUrl: string;
+  token: string | null;
+  prompt: string;
+}): Promise<T> {
+  const text = await callOpenClaw(input);
+  return JSON.parse(text) as T;
 }

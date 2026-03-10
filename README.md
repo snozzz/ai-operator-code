@@ -54,6 +54,9 @@ npm run dev
 - `/plan <task>`
   Asks OpenClaw for an implementation plan before you execute anything.
 
+- `/draft <request>`
+  Turns one natural-language request into queued tasks.
+
 - `/exec <command>`
   Runs one shell command in `PROJECT_DIR`.
 
@@ -92,6 +95,7 @@ npm run dev
 
 ```text
 /plan 给这个项目加一个任务审批命令
+/draft 给这个项目加一个 lint 命令并验证构建
 /task add check :: npm run check
 /task add build :: npm run build
 /task run

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { Bot, Context } from "grammy";
 import { appConfig } from "./config.js";
 import { askOpenClaw } from "./openclaw.js";
+import { planTasks } from "./planner.js";
 import { TaskRunner } from "./runner.js";
 import { StateStore } from "./state.js";
 import { BotState, QueuedTask, TaskRun, TodoItem, WatchItem } from "./types.js";
@@ -34,6 +35,7 @@ function helpText(): string {
     `/status - bot, run, and git summary for ${appConfig.projectDir}`,
     "/help - show commands",
     "/plan <task> - ask OpenClaw for an implementation plan",
+    "/draft <request> - turn one request into queued tasks",
     "/exec <shell command> - run one command in the project directory",
     "/task add <label> :: <command> - queue a task",
     "/task list - list queued tasks",
@@ -240,6 +242,38 @@ bot.command("exec", async (ctx) => {
     return;
   }
   await runCommandForOwner(ctx, "exec", command);
+});
+
+bot.command("draft", async (ctx) => {
+  const request = ctx.match?.trim();
+  if (!request) {
+    await ctx.reply("Usage: /draft <request>");
+    return;
+  }
+
+  const tasks = await planTasks({
+    gatewayUrl: appConfig.openclawUrl,
+    token: appConfig.openclawToken,
+    projectDir: appConfig.projectDir,
+    request
+  });
+
+  if (tasks.length === 0) {
+    await ctx.reply("No tasks generated.");
+    return;
+  }
+
+  const queued = tasks.map((task) => ({
+    id: makeId(),
+    label: task.label,
+    command: task.command,
+    createdAt: new Date().toISOString(),
+    autoCommit: state.settings.autoCommit
+  }));
+
+  state.queue.push(...queued);
+  await persist();
+  await sendLongMessage(ctx.chat.id, `Queued ${queued.length} tasks\n\n${queued.map(formatTask).join("\n\n")}`);
 });
 
 bot.command("task", async (ctx) => {
