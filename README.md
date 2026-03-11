@@ -109,3 +109,4 @@ npm run dev
 - Auto-commit only affects queued tasks.
 - Remote pushes still require a valid git remote and GitHub auth.
 - Keep the bot private. It can run real shell commands.
+- Do not reuse the same Telegram bot token in both OpenClaw and this project unless one side disables Telegram polling.
