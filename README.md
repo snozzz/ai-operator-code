@@ -91,6 +91,25 @@ npm run dev
 - `/idea`
 - `/summarize <text or URL>`
 
+## Plain Text Mode
+
+You can also talk to the bot without slash commands.
+
+- `状态` or `status`
+  Shows current bot and git status.
+
+- `执行: <command>`
+  Runs a shell command.
+
+- `计划: <task>`
+  Generates an implementation plan.
+
+- `总结: <text or url>`
+  Summarizes text or a link.
+
+- Any other normal text
+  Defaults to draft mode and turns your request into queued tasks.
+
 ## Example Workflow
 
 ```text

@@ -157,6 +157,58 @@ async function getGitSummary(): Promise<string> {
   return run.logs.map((entry) => entry.replace(/^\[(stdout|stderr)\]\s*/, "")).join("\n") || "No output.";
 }
 
+async function handlePlan(ctx: BotContext, task: string): Promise<void> {
+  if (!task) {
+    await ctx.reply("Usage: /plan <task>");
+    return;
+  }
+  if (!appConfig.openclawToken) {
+    await ctx.reply(`Task captured: ${task}`);
+    return;
+  }
+  const reply = await askOpenClaw({
+    gatewayUrl: appConfig.openclawUrl,
+    token: appConfig.openclawToken,
+    prompt: `You are planning work for the project at ${appConfig.projectDir}. Give a concise implementation plan for this task and the first practical coding step:\n\n${task}`
+  });
+  await ctx.reply(reply);
+}
+
+async function handleDraft(ctx: BotContext, request: string): Promise<void> {
+  if (!request) {
+    await ctx.reply("Usage: /draft <request>");
+    return;
+  }
+
+  const tasks = await planTasks({
+    gatewayUrl: appConfig.openclawUrl,
+    token: appConfig.openclawToken,
+    projectDir: appConfig.projectDir,
+    request
+  });
+
+  if (tasks.length === 0) {
+    await ctx.reply("No tasks generated.");
+    return;
+  }
+
+  const queued = tasks.map((task) => ({
+    id: makeId(),
+    label: task.label,
+    command: task.command,
+    createdAt: new Date().toISOString(),
+    autoCommit: state.settings.autoCommit
+  }));
+
+  state.queue.push(...queued);
+  await persist();
+  if (!ctx.chat) {
+    await ctx.reply(`Queued ${queued.length} tasks.`);
+    return;
+  }
+  await sendLongMessage(ctx.chat.id, `Queued ${queued.length} tasks\n\n${queued.map(formatTask).join("\n\n")}`);
+}
+
 bot.command("status", async (ctx) => {
   const run = latestRun();
   const gitSummary = runner.isBusy() ? "Run in progress; git summary deferred." : await getGitSummary();
@@ -219,20 +271,7 @@ bot.command("summarize", async (ctx) => {
 
 bot.command("plan", async (ctx) => {
   const task = ctx.match?.trim();
-  if (!task) {
-    await ctx.reply("Usage: /plan <task>");
-    return;
-  }
-  if (!appConfig.openclawToken) {
-    await ctx.reply(`Task captured: ${task}`);
-    return;
-  }
-  const reply = await askOpenClaw({
-    gatewayUrl: appConfig.openclawUrl,
-    token: appConfig.openclawToken,
-    prompt: `You are planning work for the project at ${appConfig.projectDir}. Give a concise implementation plan for this task and the first practical coding step:\n\n${task}`
-  });
-  await ctx.reply(reply);
+  await handlePlan(ctx, task ?? "");
 });
 
 bot.command("exec", async (ctx) => {
@@ -246,34 +285,7 @@ bot.command("exec", async (ctx) => {
 
 bot.command("draft", async (ctx) => {
   const request = ctx.match?.trim();
-  if (!request) {
-    await ctx.reply("Usage: /draft <request>");
-    return;
-  }
-
-  const tasks = await planTasks({
-    gatewayUrl: appConfig.openclawUrl,
-    token: appConfig.openclawToken,
-    projectDir: appConfig.projectDir,
-    request
-  });
-
-  if (tasks.length === 0) {
-    await ctx.reply("No tasks generated.");
-    return;
-  }
-
-  const queued = tasks.map((task) => ({
-    id: makeId(),
-    label: task.label,
-    command: task.command,
-    createdAt: new Date().toISOString(),
-    autoCommit: state.settings.autoCommit
-  }));
-
-  state.queue.push(...queued);
-  await persist();
-  await sendLongMessage(ctx.chat.id, `Queued ${queued.length} tasks\n\n${queued.map(formatTask).join("\n\n")}`);
+  await handleDraft(ctx, request ?? "");
 });
 
 bot.command("task", async (ctx) => {
@@ -389,6 +401,69 @@ bot.command("git", async (ctx) => {
   }
 
   await ctx.reply("Usage: /git status | /git init | /git commit <message> | /git push [remote] [branch]");
+});
+
+bot.on("message:text", async (ctx, next) => {
+  const text = ctx.message.text.trim();
+  if (!text || text.startsWith("/")) {
+    await next();
+    return;
+  }
+
+  if (text === "状态" || text.toLowerCase() === "status") {
+    if (!ctx.chat) {
+      await ctx.reply("No chat context.");
+      return;
+    }
+    const run = latestRun();
+    const gitSummary = runner.isBusy() ? "Run in progress; git summary deferred." : await getGitSummary();
+    const lines = [
+      `project: ${appConfig.projectDir}`,
+      `runner: ${runner.isBusy() ? "busy" : "idle"}`,
+      `queue: ${state.queue.length}`,
+      `autoCommit: ${state.settings.autoCommit ? "on" : "off"}`,
+      "",
+      "latest run:",
+      run ? formatRun(run) : "none",
+      "",
+      "git:",
+      gitSummary
+    ];
+    await sendLongMessage(ctx.chat.id, lines.join("\n"));
+    return;
+  }
+
+  const lowered = text.toLowerCase();
+  if (lowered.startsWith("执行:") || lowered.startsWith("exec:")) {
+    await runCommandForOwner(ctx, "exec", text.slice(text.indexOf(":") + 1).trim());
+    return;
+  }
+
+  if (lowered.startsWith("计划:") || lowered.startsWith("plan:")) {
+    await handlePlan(ctx, text.slice(text.indexOf(":") + 1).trim());
+    return;
+  }
+
+  if (lowered.startsWith("总结:") || lowered.startsWith("summarize:")) {
+    const body = text.slice(text.indexOf(":") + 1).trim();
+    if (!body) {
+      await ctx.reply("用法: 总结: <文本或链接>");
+      return;
+    }
+    if (!appConfig.openclawToken) {
+      await ctx.reply(`Summary stub:\n${truncate(body, 500)}`);
+      return;
+    }
+    const reply = await askOpenClaw({
+      gatewayUrl: appConfig.openclawUrl,
+      token: appConfig.openclawToken,
+      prompt: `Summarize this clearly and briefly:\n\n${body}`
+    });
+    await ctx.reply(reply);
+    return;
+  }
+
+  await handleDraft(ctx, text);
 });
 
 bot.command("todo", async (ctx) => {
